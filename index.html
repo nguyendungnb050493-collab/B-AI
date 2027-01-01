@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>TikTokAutoAI</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111827;background:#f3f4f6}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);max-width:620px;margin-inline:auto}
+header{padding:22px 4px 14px;color:#fff;background:#111827;margin:0 -14px 16px;padding-left:18px;padding-right:18px;border-radius:0 0 22px 22px}
+h1{font-size:25px;margin:0 0 5px}.muted{color:#6b7280;font-size:13px}.hero{color:#d1d5db}
+.card{background:white;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #00000008}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+button,.pick{border:0;border-radius:12px;padding:13px 15px;font-weight:700;font-size:15px;cursor:pointer}
+.primary{background:#111827;color:white;width:100%}.secondary{background:#e5e7eb;color:#111827}.danger{background:#fee2e2;color:#991b1b}
+input[type=file]{display:none}.pick{display:block;text-align:center;background:#111827;color:white}
+input[type=text],textarea,select{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;font:inherit;background:white}
+textarea{min-height:88px;resize:vertical}.video{display:flex;gap:12px;align-items:center;border-top:1px solid #eee;padding:12px 0}
+.thumb{width:62px;height:62px;background:#e5e7eb;border-radius:10px;display:grid;place-items:center;font-size:24px;overflow:hidden}
+.thumb video{width:100%;height:100%;object-fit:cover}.grow{flex:1;min-width:0}.name{font-weight:650;overflow-wrap:anywhere}
+.tag{font-size:12px;padding:4px 8px;background:#dcfce7;color:#166534;border-radius:20px;display:inline-block}
+small{color:#6b7280}.status{font-size:13px;margin-top:8px;line-height:1.45}
+label.field{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}
+footer{padding:12px 4px 28px;font-size:12px;color:#6b7280;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><div><h1>🤖 TikTokAutoAI</h1><div class="hero">Trợ lý chuẩn bị video TikTok</div></div><span class="tag">iPhone</span></div>
+  <div style="margin-top:16px;font-size:27px;font-weight:800">3 video / ngày</div>
+  <div class="hero">Chọn video · Viết caption · Nhắc lịch · Chia sẻ sang TikTok</div>
+</header>
+
+<section class="card">
+  <div class="row"><strong>1. Thư viện video</strong><span id="count" class="muted">0 video</span></div>
+  <p class="muted">Chọn video từ ứng dụng Ảnh. Video được lưu trong hàng đợi trên thiết bị này.</p>
+  <label class="pick" for="videos">＋ Chọn video trong thư viện</label>
+  <input id="videos" type="file" accept="video/*" multiple>
+  <div id="list"></div>
+</section>
+
+<section class="card">
+  <strong>2. Nội dung đăng</strong>
+  <label class="field" for="caption">Caption và hashtag</label>
+  <textarea id="caption" placeholder="Nhập nội dung video..."></textarea>
+  <button id="makeCaption" class="secondary" style="width:100%;margin-top:8px">✨ Gợi ý caption mẫu</button>
+  <label class="field" for="slot">Giờ dự kiến đăng</label>
+  <select id="slot">
+    <option value="09:00">09:00</option><option value="14:00">14:00</option><option value="20:00">20:00</option>
+  </select>
+  <div class="status">Lịch là kế hoạch nhắc đăng, ứng dụng không tự chạy nền để đăng khi bạn đóng Safari.</div>
+</section>
+
+<section class="card">
+  <strong>3. Đăng video</strong>
+  <p class="muted">Chọn video trong danh sách, sau đó chia sẻ. Nếu iPhone hiện TikTok trong bảng chia sẻ, chọn TikTok và hoàn tất đăng trong ứng dụng.</p>
+  <button id="share" class="primary">Chia sẻ video đã chọn</button>
+  <div id="message" class="status" aria-live="polite">Chưa chọn video.</div>
+</section>
+
+<section class="card">
+  <div class="row"><strong>4. Lịch sử trên thiết bị</strong><button id="clear" class="secondary">Xóa hàng đợi</button></div>
+  <div id="history" class="status">Chưa có video.</div>
+</section>
+
+<footer>
+  Lưu ý: Đây là bản trợ lý cục bộ, chưa kết nối TikTok API và không tự đăng. Việc chuyển video qua bảng chia sẻ phụ thuộc iOS/TikTok và có thể cần chọn lại video, caption trong TikTok. Không nhập mật khẩu TikTok vào ứng dụng này.
+</footer>
+<script>
+const DB_NAME='tiktokautoai', STORE='videos';
+let db, selectedId=null, items=[];
+const $=id=>document.getElementById(id);
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function tx(mode){return db.transaction(STORE,mode).objectStore(STORE)}
+function save(item){return new Promise((res,rej)=>{const r=tx('readwrite').put(item);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})}
+function all(){return new Promise((res,rej)=>{const r=tx('readonly').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function remove(id){return new Promise((res,rej)=>{const r=tx('readwrite').delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function render(){
+ items=await all();$('count').textContent=items.length+' video';
+ $('list').innerHTML=items.map(v=>`<div class="video"><div class="thumb">🎬</div><div class="grow"><div class="name">${esc(v.name)}</div><small>${(v.size/1048576).toFixed(1)} MB · ${v.slot||'Chưa xếp lịch'}</small></div><button class="secondary" data-select="${v.id}">${selectedId===v.id?'Đã chọn':'Chọn'}</button></div>`).join('');
+ $('history').textContent=items.length?items.map(v=>v.name+' — '+(v.slot||'Chưa xếp lịch')).join(' | '):'Chưa có video.';
+}
+$('videos').addEventListener('change',async e=>{
+ for(const f of e.target.files){if(!f.type.startsWith('video/'))continue;const id=crypto.randomUUID();await save({id,name:f.name,size:f.size,type:f.type,blob:f,slot:'09:00',added:Date.now()})}
+ e.target.value='';await render();$('message').textContent='Đã thêm video vào hàng đợi.';
+});
+$('list').addEventListener('click',e=>{const id=e.target.dataset.select;if(id){selectedId=id;const v=items.find(x=>x.id===id);$('slot').value=v.slot||'09:00';render()}});
+$('slot').addEventListener('change',async()=>{if(!selectedId)return;const v=items.find(x=>x.id===selectedId);if(v){v.slot=$('slot').value;await save(v);await render()}});
+$('makeCaption').onclick=()=>{$('caption').value='Cùng xem video này nhé! ❤️\\n#TikTokVietnam #Xuhuong #VideoHay';$('message').textContent='Đã tạo caption mẫu. Hãy sửa cho đúng nội dung video.'};
+$('share').onclick=async()=>{
+ const v=items.find(x=>x.id===selectedId);if(!v){$('message').textContent='Hãy chọn một video trước.';return}
+ const file=new File([v.blob],v.name,{type:v.type||'video/mp4'});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){
+    await navigator.share({files:[file],text:$('caption').value});
+    $('message').textContent='Đã mở bảng chia sẻ. Chọn TikTok nếu có, sau đó kiểm tra và xác nhận đăng trong TikTok.';
+  }else{
+    const url=URL.createObjectURL(v.blob);const a=document.createElement('a');a.href=url;a.download=v.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    $('message').textContent='Chia sẻ video không được hỗ trợ trong trình duyệt này. Đã yêu cầu tải video về Tệp; mở TikTok và chọn video thủ công.';
+  }
+ }catch(err){$('message').textContent='Chia sẻ đã bị hủy hoặc không khả dụng. Hãy thử lại hoặc chọn video trong TikTok.'}
+};
+$('clear').onclick=async()=>{if(!confirm('Xóa toàn bộ video khỏi hàng đợi trên thiết bị này?'))return;for(const v of items)await remove(v.id);selectedId=null;await render();$('message').textContent='Đã xóa hàng đợi.'};
+(async()=>{try{db=await openDB();await render();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){$('message').textContent='Không mở được bộ nhớ video trên trình duyệt này. Hãy mở bằng Safari qua địa chỉ HTTPS.'}})();
+</script>
+</body></html>
